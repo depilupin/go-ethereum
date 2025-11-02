@@ -13,7 +13,6 @@ on:
 
 jobs:
   poc-run:
-    # This demonstrates the dangerous pattern: runs code from the PR head/ref
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -25,22 +24,30 @@ jobs:
           ref: ${{ github.head_ref }}
           persist-credentials: true
 
-      - name: Confirm running ref
+      - name: Confirm running ref & metadata
         run: |
-          echo "PR head ref: $GITHUB_REF"
+          echo "GITHUB_EVENT_NAME: $GITHUB_EVENT_NAME"
+          echo "GITHUB_REF: $GITHUB_REF"
+          echo "GITHUB_SHA: $GITHUB_SHA"
           echo "PR head repo: ${{ github.event.pull_request.head.repo.full_name }}"
+          echo "PR head ref: ${{ github.event.pull_request.head.ref }}"
           echo "PR head sha: ${{ github.event.pull_request.head.sha }}"
 
-      - name: Run script from repo (safe: prints whoami and uname)
+      - name: Run script from repo (dangerous: executes attacker-controlled code)
+        shell: bash -e
         run: |
-          # If attacker modified .github/scripts/poc_script.sh in their PR,
-          # this run will execute it. For demonstration we first show if file exists,
-          # and then run it in a limited way.
-          if [ -x .github/scripts/poc_script.sh ]; then
-            echo ".github/scripts/poc_script.sh exists and is executable — running it"
-            .github/scripts/poc_script.sh || true
+          SCRIPT=".github/scripts/poc_script.sh"
+          if [ -f "$SCRIPT" ] && [ -x "$SCRIPT" ]; then
+            echo "$SCRIPT exists and is executable — running it (this executes PR code!)"
+            # WARNING: this runs untrusted code from the PR head
+            "$SCRIPT" || true
+          elif [ -f "$SCRIPT" ]; then
+            echo "$SCRIPT exists but is not executable — running with bash (still executes PR code!)"
+            bash "$SCRIPT" || true
           else
-            echo "No executable script at .github/scripts/poc_script.sh — printing local whoami/uname instead"
+            echo "No script at $SCRIPT — printing local whoami/uname instead"
             whoami
             uname -a
           fi
+
+       
