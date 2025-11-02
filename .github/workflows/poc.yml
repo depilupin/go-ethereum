@@ -1,0 +1,46 @@
+# .github/workflows/poc.yml
+name: PoC - PR executes PR-code
+
+on:
+  pull_request:
+    branches: [ main ]
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - labeled
+
+jobs:
+  poc-run:
+    # This demonstrates the dangerous pattern: runs code from the PR head/ref
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout PR head (attacker-controlled)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: true
+
+      - name: Confirm running ref
+        run: |
+          echo "PR head ref: $GITHUB_REF"
+          echo "PR head repo: ${{ github.event.pull_request.head.repo.full_name }}"
+          echo "PR head sha: ${{ github.event.pull_request.head.sha }}"
+
+      - name: Run script from repo (safe: prints whoami and uname)
+        run: |
+          # If attacker modified .github/scripts/poc_script.sh in their PR,
+          # this run will execute it. For demonstration we first show if file exists,
+          # and then run it in a limited way.
+          if [ -x .github/scripts/poc_script.sh ]; then
+            echo ".github/scripts/poc_script.sh exists and is executable — running it"
+            .github/scripts/poc_script.sh || true
+          else
+            echo "No executable script at .github/scripts/poc_script.sh — printing local whoami/uname instead"
+            whoami
+            uname -a
+          fi
